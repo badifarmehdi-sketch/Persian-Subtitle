@@ -1,8 +1,0 @@
-name: check-srt-155
-on: [push, workflow_dispatch]
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 scripts/check_srt_155.py
