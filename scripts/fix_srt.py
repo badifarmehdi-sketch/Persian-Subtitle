@@ -61,7 +61,7 @@ for i, lines in enumerate(cues, 1):
     if en <= st:
         problems.append('cue %d: end <= start %r' % (i, lines[ti]))
     prev = st
-    body = lines[1:ti] + lines[ti + 1:]
+    body = lines[:ti] + lines[ti + 1:]
     if body and NUM.match(body[0]):
         nums.append(body[0].strip())
         body = body[1:]
@@ -76,6 +76,7 @@ for i, lines in enumerate(cues, 1):
 for a, b in zip(nums, nums[1:]):
     if int(b) != int(a) + 1:
         print('number gap: %s -> %s' % (a, b))
+print('cue numbers: %s..%s collected %d' % (nums[0] if nums else '-', nums[-1] if nums else '-', len(nums)))
 
 print('blocks:', len(blocks), 'cues:', len(out))
 print('hours added:', shifted)
