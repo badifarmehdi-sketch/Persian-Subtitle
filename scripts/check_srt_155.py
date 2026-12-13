@@ -53,7 +53,7 @@ print("SUMMARY cues=%d lines=%d dist=%s" % (len(cues), raw.count("\n"), dict(sor
 BLOCK = 25
 for start in range(0, len(counts), BLOCK):
     chunk = counts[start:start + BLOCK]
-    print("BLOCK %d-%d %s" % (start + 1, start + len(chunk), "".join(str(min(c, 9)) for c in chunk)))
+    print("TWOS %d-%d %d" % (start + 1, start + len(chunk), sum(1 for c in chunk if c > 1)))
 
 for p in problems:
     print("PROBLEM", p)
