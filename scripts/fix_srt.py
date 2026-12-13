@@ -1,8 +1,7 @@
-import re, sys
+import re
 
 path = 'translated-142.srt'
-raw = open(path, encoding='utf-8').read()
-raw = raw.replace('\r\n', '\n')
+raw = open(path, encoding='utf-8').read().replace('\r\n', '\n')
 blocks = [b for b in re.split(r'\n[ \t]*\n', raw.strip()) if b.strip()]
 
 def start_ms(tc):
@@ -12,41 +11,33 @@ def start_ms(tc):
     h, mi, s, ms = map(int, m.groups())
     return ((h * 60 + mi) * 60 + s) * 1000 + ms
 
-out = []
-issues = []
-prev = -1
+def show(tag, i, lines):
+    print('=== %s block %d (%d lines)' % (tag, i, len(lines)))
+    for ln in lines:
+        print('   |' + ln)
+
+prev = None
+prev_i = None
+prev_tc = None
 for i, b in enumerate(blocks, 1):
     lines = b.split('\n')
-    tc = None
-    text = []
-    for ln in lines:
-        if tc is None and '-->' in ln:
-            tc = ln.strip()
-            continue
-        text.append(ln)
-    if text and re.fullmatch(r'\d{1,4}', text[0].strip()):
-        text = text[1:]
-    while text and text[0].strip() == '':
-        text = text[1:]
-    if not tc:
-        issues.append('block %d: missing timecode, text=%r' % (i, (text[:1] or [''])[0]))
+    tcs = [ln for ln in lines if '-->' in ln]
+    if len(tcs) > 1:
+        show('MULTI-TC', i, lines)
+    if not tcs:
+        show('NO-TC', i, lines)
         continue
+    tc = tcs[0].strip()
     st = start_ms(tc)
     if st is None:
-        issues.append('block %d: bad timecode %r' % (i, tc))
+        show('BAD-TC', i, lines)
         continue
-    if st < prev:
-        issues.append('block %d: non-monotonic timecode %r' % (i, tc))
-    prev = st
-    out.append('%d\n%s\n%s' % (i, tc, '\n'.join(text)))
+    if prev is not None and st < prev:
+        show('BACKWARDS (previous block %d = %r)' % (prev_i, prev_tc), i, lines)
+    prev, prev_i, prev_tc = st, i, tc
 
-print('blocks:', len(blocks), 'written:', len(out))
-print('timecodes with -->:', raw.count('-->'))
-print('issues:', issues[:40])
+print('blocks:', len(blocks), 'arrow lines:', raw.count('-->'))
 
-if issues:
-    print('NOT WRITING, fix issues first')
-    sys.exit(1)
 
-open(path, 'w', encoding='utf-8').write('\n\n'.join(out) + '\n')
-print('done, cues:', len(out))
+print('DIAGNOSTIC RUN: not writing')
+raise SystemExit(1)
