@@ -1,0 +1,103 @@
+name: Black Knight talking promo
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/talking/**"
+      - ".github/workflows/black-knight-talking.yml"
+      - "black-knight*"
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system packages
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "numpy<2" pillow pillow-heif soundfile arabic-reshaper python-bidi
+          python -m pip install piper-tts "librosa==0.10.2.post1" opencv-python-headless
+          python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Pick character still
+        id: still
+        run: |
+          IMG=""
+          for f in black-knight*.jpg black-knight*.jpeg black-knight*.png black-knight*.webp black-knight*.heic black-knight*.JPG black-knight*.PNG character*.jpg character*.jpeg character*.png character*.webp character*.heic; do
+            if [ -f "$f" ]; then IMG="$f"; break; fi
+          done
+          if [ -z "$IMG" ]; then
+            echo "No character image found, using the poster as a placeholder."
+            IMG="amish-affair-poster.jpg"
+            echo "placeholder=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "placeholder=0" >> "$GITHUB_OUTPUT"
+          fi
+          echo "image=$IMG" >> "$GITHUB_OUTPUT"
+          echo "Using image: $IMG"
+
+      - name: Download Piper voice
+        run: |
+          mkdir -p out/talking/voice
+          curl -L --fail -o out/talking/voice/fa_IR-amir-medium.onnx \
+            https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx
+          curl -L --fail -o out/talking/voice/fa_IR-amir-medium.onnx.json \
+            https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx.json
+          ls -lh out/talking/voice
+
+      - name: Download Wav2Lip checkpoint
+        run: |
+          curl -L --fail -o out/talking/wav2lip_gan.pth \
+            https://huggingface.co/Nekochu/Wav2Lip/resolve/main/wav2lip_gan.pth
+          ls -lh out/talking/wav2lip_gan.pth
+
+      - name: Render talking video
+        run: |
+          python scripts/talking/make_talking.py \
+            --image "${{ steps.still.outputs.image }}" \
+            --voice-model out/talking/voice/fa_IR-amir-medium.onnx \
+            --wav2lip out/talking/wav2lip_gan.pth \
+            --out-dir out/talking
+
+      - name: Show output info
+        run: ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height -of default=nw=1 out/talking/black-knight-talking-25s.mp4
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: black-knight-talking
+          path: |
+            out/talking/black-knight-talking-25s.mp4
+            out/talking/preview-sheet.jpg
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLACEHOLDER: ${{ steps.still.outputs.placeholder }}
+          IMAGE: ${{ steps.still.outputs.image }}
+        run: |
+          SIZE=$(du -h out/talking/black-knight-talking-25s.mp4 | cut -f1)
+          if [ "$PLACEHOLDER" = "1" ]; then
+            TAG="talking-test"
+            TITLE="Talking pipeline test"
+          else
+            TAG="black-knight-talking"
+            TITLE="Black Knight — 25s talking promo"
+          fi
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" \
+            out/talking/black-knight-talking-25s.mp4 out/talking/preview-sheet.jpg \
+            --title "$TITLE" \
+            --notes "Vertical 1080x1920, 25 seconds, $SIZE. Still: $IMAGE. Persian narration from Piper, lip-sync with Wav2Lip, rendered by scripts/talking/make_talking.py."
