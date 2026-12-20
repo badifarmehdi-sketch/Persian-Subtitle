@@ -45,8 +45,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          SIZE=$(du -h out/amish-affair-promo-25s.mp4 | cut -f1)
           gh release delete promo-amish-affair --yes --cleanup-tag || true
           gh release create promo-amish-affair \
             out/amish-affair-promo-25s.mp4 out/preview-sheet.jpg \
             --title "Amish Affair — 25s promo" \
-            --notes "Vertical 1080x1920, 25 seconds. Rendered from amish-affair-poster.jpg and lines from Subtitle-Persian.srt by scripts/promo/make_promo.py."
+            --notes "Vertical 1080x1920, 25 seconds, $SIZE. Rendered from amish-affair-poster.jpg and lines from Subtitle-Persian.srt by scripts/promo/make_promo.py."

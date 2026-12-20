@@ -468,10 +468,10 @@ def encode(scenes: list[Scene], soundtrack: Path, out_path: Path) -> list[tuple[
         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
         "-i", str(soundtrack),
         "-vf", (
-            f"format=yuv420p,noise=alls=6:allf=t,"
+            f"format=yuv420p,"
             f"fade=t=in:st=0:d=0.6,fade=t=out:st={fade_start:.2f}:d=0.9"
         ),
-        "-c:v", "libx264", "-preset", "medium", "-crf", "19",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "21",
         "-c:a", "aac", "-b:a", "192k",
         "-t", f"{DURATION}",
         "-movflags", "+faststart",
