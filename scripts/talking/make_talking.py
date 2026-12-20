@@ -367,30 +367,16 @@ def synth_core_narration(voice_model: Path, workdir: Path) -> dict:
 # ---- Wav2Lip ----------------------------------------------------------------
 
 
-def detect_face_box(image_bgr: np.ndarray) -> list[int]:
-    import cv2
-
-    h, w = image_bgr.shape[:2]
-    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
-    for name in ("haarcascade_frontalface_default.xml", "haarcascade_frontalface_alt2.xml"):
-        path = Path(cv2.data.haarcascades) / name
-        cascade = cv2.CascadeClassifier(str(path))
-        if cascade.empty():
-            continue
-        faces = cascade.detectMultiScale(gray, 1.08, 5, minSize=(int(0.10 * w), int(0.10 * h)))
-        if len(faces) > 0:
-            x, y, fw, fh = max(faces, key=lambda r: int(r[2]) * int(r[3]))
-            x1 = max(0, int(x - 0.10 * fw))
-            x2 = min(w, int(x + 1.10 * fw))
-            y1 = max(0, int(y - 0.18 * fh))
-            y2 = min(h, int(y + 1.08 * fh))
-            return [y1, y2, x1, x2]
-    return [int(0.02 * h), int(0.80 * h), int(0.34 * w), int(0.66 * w)]
+def detect_face_box(image: Image.Image) -> list[int]:
+    # The character still is a centred portrait; Wav2Lip only needs a crop
+    # around the face (forehead to chin), so use fixed proportions of the
+    # frame and let the user adjust TALK_BOX_FRACTIONS for unusual crops.
+    w, h = image.size
+    y1, y2, x1, x2 = (int(0.12 * h), int(0.86 * h), int(0.32 * w), int(0.68 * w))
+    return [y1, y2, x1, x2]
 
 
 def prepare_image(src: Path, workdir: Path) -> tuple[Image.Image, Path, list[int]]:
-    import cv2
-
     img = Image.open(src).convert("RGB")
     max_side = 1280
     scale = min(1.0, max_side / max(img.size))
@@ -398,10 +384,7 @@ def prepare_image(src: Path, workdir: Path) -> tuple[Image.Image, Path, list[int
         img = img.resize((round(img.width * scale), round(img.height * scale)), Image.Resampling.LANCZOS)
     still = workdir / "still.png"
     img.save(still)
-    bgr = cv2.imread(str(still))
-    if bgr is None:
-        raise SystemExit(f"could not read image {src}")
-    box = detect_face_box(bgr)
+    box = detect_face_box(img)
     print(f"  still {img.width}x{img.height}, face box (y1,y2,x1,x2)={box}", flush=True)
     return img, still, box
 
@@ -603,7 +586,6 @@ def wav2lip_classes():
 
 def run_wav2lip(still: Path, core_wav: Path, checkpoint: Path,
                 box: list[int], workdir: Path) -> tuple[Path, int, int]:
-    import cv2
     import torch
 
     torch.set_num_threads(min(8, max(1, (Path("/proc/cpuinfo").read_text().count("processor") if Path("/proc/cpuinfo").exists() else 4))))
@@ -623,17 +605,16 @@ def run_wav2lip(still: Path, core_wav: Path, checkpoint: Path,
     model.eval()
     model.to("cpu")
 
-    image = cv2.imread(str(still))
-    if image is None:
-        raise SystemExit("could not read still image")
-    h, w = image.shape[:2]
+    image = Image.open(still).convert("RGB")
+    w, h = image.size
     y1, y2, x1, x2 = box
     y1, y2 = max(0, y1), min(h, y2)
     x1, x2 = max(0, x1), min(w, x2)
-    face = cv2.resize(image[y1:y2, x1:x2], (96, 96))
-    masked = face.copy()
-    masked[48:] = 0
-    face_input = np.concatenate((masked, face), axis=2).astype(np.float32) / 255.0
+    face = image.crop((x1, y1, x2, y2)).resize((96, 96), Image.Resampling.BILINEAR)
+    face_np = np.asarray(face, dtype=np.float32) / 255.0
+    masked = face_np.copy()
+    masked[48:] = 0.0
+    face_input = np.concatenate((masked, face_np), axis=2)
 
     mel = mel_spectrogram(core_wav)
     chunks = split_mel_chunks(mel, TALK_FPS)
@@ -643,7 +624,7 @@ def run_wav2lip(still: Path, core_wav: Path, checkpoint: Path,
     proc = subprocess.Popen(
         [
             "ffmpeg", "-y", "-loglevel", "error",
-            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}",
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
             "-r", str(TALK_FPS), "-i", "-",
             "-c:v", "libx264", "-preset", "fast", "-crf", "15",
             "-pix_fmt", "yuv420p", str(talk_path),
@@ -665,7 +646,10 @@ def run_wav2lip(still: Path, core_wav: Path, checkpoint: Path,
         pred_np = np.clip(pred_np * 255.0, 0, 255).astype(np.uint8)
         for predicted in pred_np:
             frame = image.copy()
-            frame[y1:y2, x1:x2] = cv2.resize(predicted, (x2 - x1, y2 - y1))
+            patch = Image.fromarray(predicted, "RGB").resize(
+                (x2 - x1, y2 - y1), Image.Resampling.BILINEAR
+            )
+            frame.paste(patch, (x1, y1))
             proc.stdin.write(frame.tobytes())
         print(f"  lip-sync batch {start + n}/{len(chunks)}", flush=True)
     proc.stdin.close()
@@ -903,7 +887,7 @@ def build_layers(image: Image.Image, face_box: list[int], timings: list[tuple[fl
     end_fa = rtl_line("شوالیه سیاه", 62, GOLD)
     end_year = rtl_line("سال ۲۰۷۱", 30, MUTED)
 
-    brand = latin_line("Persian-Subtitle  •  github.com/badifarmehdi-sketch/Persian-Subtitle",
+    brand = latin_line("Persian-Subtitle  |  github.com/badifarmehdi-sketch/Persian-Subtitle",
                        20, MUTED, tracking=1, font_path=FONT_MEDIUM)
 
     captions = []
@@ -914,7 +898,7 @@ def build_layers(image: Image.Image, face_box: list[int], timings: list[tuple[fl
         else:
             show_start = (timings[index - 1][1] + start) / 2.0
         if index == len(timings) - 1:
-            show_end = end + 0.22
+            show_end = end + 0.05
         else:
             show_end = (end + timings[index + 1][0]) / 2.0
         captions.append((layer, show_start, show_end))
@@ -1028,7 +1012,7 @@ def compose(talk_path: Path, talk_w: int, talk_h: int, image: Image.Image,
                     ease_out((t - show_start) / 0.14),
                     ease_out((show_end - t) / 0.14),
                 )
-                paste_alpha(frame, cap_rule, (W - cap_rule.width) // 2, 986, fade)
+                paste_alpha(frame, cap_rule, (W - cap_rule.width) // 2, 1002 - PAD, fade)
                 paste_alpha(
                     frame, layer, (W - layer.width) // 2,
                     CAPTION_TOP - PAD + int((1.0 - fade) * 10), fade,
