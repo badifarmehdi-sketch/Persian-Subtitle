@@ -1,4 +1,5 @@
 name: Black Knight talking promo
+# Renders the 25s talking promo (Piper voice + Wav2Lip on CPU).
 
 on:
   workflow_dispatch:
