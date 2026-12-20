@@ -1,0 +1,52 @@
+name: Promo video
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/promo/**"
+      - "amish-affair-poster.jpg"
+      - ".github/workflows/promo-video.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Install Python packages
+        run: python -m pip install --upgrade pillow numpy arabic-reshaper python-bidi
+
+      - name: Render video
+        run: python scripts/promo/make_promo.py
+
+      - name: Show output
+        run: ffprobe -v error -show_entries format=duration,size -of default=nw=1 out/amish-affair-promo-25s.mp4
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: amish-affair-promo
+          path: |
+            out/amish-affair-promo-25s.mp4
+            out/preview-sheet.jpg
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete promo-amish-affair --yes --cleanup-tag || true
+          gh release create promo-amish-affair \
+            out/amish-affair-promo-25s.mp4 out/preview-sheet.jpg \
+            --title "Amish Affair — 25s promo" \
+            --notes "Vertical 1080x1920, 25 seconds. Rendered from amish-affair-poster.jpg and lines from Subtitle-Persian.srt by scripts/promo/make_promo.py."
