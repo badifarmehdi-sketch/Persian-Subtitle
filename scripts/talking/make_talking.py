@@ -372,7 +372,7 @@ def detect_face_box(image: Image.Image) -> list[int]:
     # around the face (forehead to chin), so use fixed proportions of the
     # frame and let the user adjust TALK_BOX_FRACTIONS for unusual crops.
     w, h = image.size
-    y1, y2, x1, x2 = (int(0.12 * h), int(0.86 * h), int(0.32 * w), int(0.68 * w))
+    y1, y2, x1, x2 = (int(0.03 * h), int(0.82 * h), int(0.32 * w), int(0.68 * w))
     return [y1, y2, x1, x2]
 
 
@@ -382,6 +382,9 @@ def prepare_image(src: Path, workdir: Path) -> tuple[Image.Image, Path, list[int
     scale = min(1.0, max_side / max(img.size))
     if scale < 1.0:
         img = img.resize((round(img.width * scale), round(img.height * scale)), Image.Resampling.LANCZOS)
+    # H.264 / yuv420p needs even dimensions.
+    if img.width % 2 or img.height % 2:
+        img = img.crop((0, 0, img.width - img.width % 2, img.height - img.height % 2))
     still = workdir / "still.png"
     img.save(still)
     box = detect_face_box(img)
