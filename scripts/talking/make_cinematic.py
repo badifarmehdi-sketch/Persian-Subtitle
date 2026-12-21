@@ -357,7 +357,7 @@ def build_background() -> Image.Image:
             stroke(bg, line, (16, 3, 7), 10, 140, blur=4)
             stroke(bg, [(x + 6, y) for x, y in line], (176, 42, 46), 5, 62, blur=3)
         # gold curtain tie
-        tie = [(0, 848, 184, 890)] if not flip else [(896, 848, 1080, 890)]
+        tie = (0, 848, 184, 890) if not flip else (896, 848, 1080, 890)
         grad_round(bg, tie, 18, (198, 152, 84), (86, 60, 32),
                    outline=(58, 38, 20), width=2)
         tx = 178 if not flip else 902
