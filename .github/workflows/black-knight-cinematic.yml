@@ -1,0 +1,66 @@
+name: Black Knight cinematic promo
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/talking/make_cinematic.py"
+      - ".github/workflows/black-knight-cinematic.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system packages
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "numpy<2" pillow arabic-reshaper python-bidi piper-tts
+
+      - name: Download Piper voice
+        run: |
+          mkdir -p out/talking/voice
+          curl -L --fail -o out/talking/voice/fa_IR-amir-medium.onnx \
+            https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx
+          curl -L --fail -o out/talking/voice/fa_IR-amir-medium.onnx.json \
+            https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx.json
+          ls -lh out/talking/voice
+
+      - name: Render cinematic video
+        run: |
+          python scripts/talking/make_cinematic.py \
+            --voice-model out/talking/voice/fa_IR-amir-medium.onnx \
+            --out-dir out/talking
+
+      - name: Show output info
+        run: ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height -of default=nw=1 out/talking/black-knight-cinematic-25s.mp4
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: black-knight-cinematic
+          path: |
+            out/talking/black-knight-cinematic-25s.mp4
+            out/talking/preview-sheet.jpg
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SIZE=$(du -h out/talking/black-knight-cinematic-25s.mp4 | cut -f1)
+          gh release delete black-knight-cinematic --yes --cleanup-tag || true
+          gh release create black-knight-cinematic \
+            out/talking/black-knight-cinematic-25s.mp4 out/talking/preview-sheet.jpg \
+            --title "Black Knight — seated cinematic promo" \
+            --notes "Vertical 1080x1920, 25 seconds, $SIZE. A seated dark-haired, blue-eyed courier narrates the Black Knight synopsis in a cinema hall, rendered by scripts/talking/make_cinematic.py."
