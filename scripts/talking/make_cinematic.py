@@ -20,7 +20,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from make_talking import (
     END_MIN, FPS, GAP, GOLD, H, INTRO, MUTED, PAD, ROOT, SEGMENTS, TOTAL, W,
     WHITE, caption_layer, ease_out, latin_line, make_overlay, paste_alpha,
-    read_wav_mono, rtl_line, smoothstep, synth_core_narration, synth_mix,
+    read_wav_mono, rtl_line, rule_layer, smoothstep, synth_core_narration, synth_mix,
 )
 
 FONT_BOLD = ROOT / "scripts" / "promo" / "fonts" / "Vazirmatn-Bold.ttf"
