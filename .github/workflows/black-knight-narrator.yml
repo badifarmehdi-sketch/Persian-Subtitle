@@ -4,8 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "scripts/talking/**"
-      - ".github/workflows/black-knight-narrator.yml"
+      - "scripts/talking/make_narrator.py"
 
 permissions:
   contents: write

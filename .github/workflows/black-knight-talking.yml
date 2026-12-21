@@ -5,8 +5,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "scripts/talking/**"
-      - ".github/workflows/black-knight-talking.yml"
+      - "scripts/talking/make_talking.py"
       - "black-knight*"
 
 permissions:
