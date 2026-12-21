@@ -434,17 +434,16 @@ def build_background() -> Image.Image:
 
     # atmospheric haze strips across the floor
     haze = new_layer()
-    yy3 = np.linspace(0.0, 1.0, 420, dtype=np.float32)[:, None, None]
+    yy3 = np.linspace(0.0, 1.0, 420, dtype=np.float32)[:, None]
     for i in range(2):
-        strip = Image.new("RGBA", (W * 2, 420), (0, 0, 0, 0))
         a = (np.exp(-((yy3 - 0.5) * 4.0) ** 2)
-             * np.linspace(0.0, 1.0, W * 2, dtype=np.float32)[None, :, None]
+             * np.linspace(0.0, 1.0, W, dtype=np.float32)[None, :]
              * (28.0 if i == 0 else 20.0))
-        arr_h = np.zeros((420, W * 2, 4), dtype=np.uint8)
+        arr_h = np.zeros((420, W, 4), dtype=np.uint8)
         arr_h[..., 0] = 255
         arr_h[..., 1] = 202
         arr_h[..., 2] = 150
-        arr_h[..., 3] = np.broadcast_to(a, (420, W * 2)).astype(np.uint8)
+        arr_h[..., 3] = a.astype(np.uint8)
         strip = Image.fromarray(arr_h, "RGBA").filter(ImageFilter.GaussianBlur(18))
         haze.alpha_composite(strip, (0, 1260 if i == 0 else 1380))
     bg.alpha_composite(haze)
